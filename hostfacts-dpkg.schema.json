@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hostfacts-dpkg record",
+  "description": "The record hostfacts-dpkg prints: the record of record.schema.json, copied here as $defs/record so that this file stands alone, narrowed to kind dpkg. producer_version is the release version such as 1.2.3, or dev for a build that is not a release.",
+  "$ref": "#/$defs/record",
+  "properties": {
+    "kind": { "const": "dpkg" },
+    "kind_version": { "const": 1 },
+    "producer": { "const": "hostfacts-dpkg" },
+    "data": { "$ref": "#/$defs/dpkg" }
+  },
+  "$defs": {
+    "record": {
+      "title": "record",
+      "description": "One line of output: one kind of facts about one host. hostfacts and every other producer print records of this form, so that concatenating lines merges them.",
+      "type": "object",
+      "required": ["kind", "kind_version", "host", "machine_id", "generated_at", "producer", "producer_version", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "description": "What data describes.", "type": "string", "minLength": 1 },
+        "kind_version": {
+          "description": "Version of data for this kind. Within a version, properties are only added.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "host": {
+          "description": "Kernel hostname of the host the record is about: /proc/sys/kernel/hostname, what uname -n prints. A name for people; not unique before a host is provisioned.",
+          "type": "string",
+          "minLength": 1
+        },
+        "machine_id": {
+          "description": "Content of /etc/machine-id of that host. Records with the same machine_id are about the same host.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "generated_at": { "description": "When the facts were read.", "type": "string", "format": "date-time" },
+        "producer": { "description": "Tool that wrote the record.", "type": "string", "minLength": 1 },
+        "producer_version": { "description": "Version of that tool.", "type": "string", "minLength": 1 },
+        "data": { "description": "Always an object, so that properties can be added beside a list.", "type": "object" }
+      }
+    },
+    "dpkg": {
+      "type": "object",
+      "required": ["packages"],
+      "additionalProperties": false,
+      "properties": {
+        "packages": {
+          "description": "One entry per package dpkg-query -W reports, in every state dpkg records, sorted by name, then architecture.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/package" }
+        }
+      }
+    },
+    "package": {
+      "description": "What dpkg-query reports for one package, each value as it reports it.",
+      "type": "object",
+      "required": ["name", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "${Package}.", "type": "string", "minLength": 1 },
+        "architecture": { "description": "${Architecture}, e.g. amd64 or all.", "type": "string" },
+        "version": { "description": "${Version}.", "type": "string" },
+        "status": { "description": "${Status}: want, error flag and state, e.g. \"install ok installed\" or \"deinstall ok config-files\".", "type": "string", "minLength": 1 },
+        "source_name": { "description": "${source:Package}: the source package, named even when it equals the package.", "type": "string" },
+        "source_version": { "description": "${source:Version}: the version of the source package.", "type": "string" }
+      }
+    }
+  }
+}
