@@ -31,6 +31,10 @@ Print the version:
 $ hostfacts-dpkg -version
 ```
 
+- `-output FILE`: write to FILE instead of stdout. FILE is replaced in one
+  rename, so a reader sees the previous run or this one, never a part; when
+  the run fails, FILE is left as it was. It is created with mode 0644.
+
 Merged with hostfacts' records, the examples here use `jq`:
 
 ```bash

@@ -1,12 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"os"
 )
 
-const usage = "usage: hostfacts-dpkg | hostfacts-dpkg -version"
+const usage = "usage: hostfacts-dpkg [-output FILE] | hostfacts-dpkg -version"
 
 func main() {
 	if err := run(); err != nil {
@@ -16,6 +17,7 @@ func main() {
 }
 
 func run() error {
+	output := flag.String("output", "", "write to `FILE`, replaced whole, instead of stdout")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if flag.NArg() > 0 {
@@ -34,5 +36,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	return printRecord(os.Stdout, r)
+	var buf bytes.Buffer
+	if err := printRecord(&buf, r); err != nil {
+		return err
+	}
+	return writeOutput(*output, buf.Bytes())
 }
