@@ -54,7 +54,7 @@ Two schemas (JSON Schema 2020-12) define it, and the tests check the record
 against both. Each stands alone.
 
 - [record.schema.json](record.schema.json): the form of a record, copied
-  from hostfacts v0.1.0 and shared with every producer.
+  from hostfacts v0.4.0 and shared with every producer.
 - [hostfacts-dpkg.schema.json](hostfacts-dpkg.schema.json): that form
   narrowed to the kind `dpkg`, with its `data`.
 
