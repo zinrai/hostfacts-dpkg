@@ -51,23 +51,23 @@ One line, a record:
 ```
 
 Two schemas (JSON Schema 2020-12) define it, and the tests check the record
-against both. Each stands alone.
+against both.
 
-- [record.schema.json](record.schema.json): the form of a record, copied
-  from hostfacts v0.5.0 and shared with every producer.
-- [hostfacts-dpkg.schema.json](hostfacts-dpkg.schema.json): that form
-  narrowed to the kind `dpkg`, with its `data`.
+- record.schema.json of [facts-record](https://github.com/zinrai/facts-record):
+  the form of a record, which every producer prints.
+- [hostfacts-dpkg.schema.json](hostfacts-dpkg.schema.json): what
+  hostfacts-dpkg decides of it, the kind `dpkg` with its `data`.
 
 Every package dpkg records is listed, whatever its state, with its status as
 dpkg reports it; which states count as installed is the consumer's decision.
 
-`host` and `machine_id` are read as hostfacts reads them, so the record joins
-with hostfacts' records of the same host.
+`host` and `machine_id` are read as facts-record says, so the record joins
+with the records other producers print of the same host.
 
 Within `kind_version` 1, properties of `dpkg` are only added; removing or
 renaming one, or changing what it means, raises it. How to read records over
 the years is described in
-[hostfacts](https://github.com/zinrai/hostfacts#reading-records-over-the-years).
+[facts-record](https://github.com/zinrai/facts-record).
 
 ## License
 

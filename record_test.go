@@ -6,19 +6,18 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/zinrai/facts-record"
 )
 
 const (
-	// Every producer's records conform to recordSchema, a copy of
-	// hostfacts'; dpkgSchema narrows it to what hostfacts-dpkg prints.
-	recordSchema = "record.schema.json"
-	dpkgSchema   = "hostfacts-dpkg.schema.json"
+	// The record conforms to record.Schema, the form every producer
+	// prints, and to dpkgSchema, what hostfacts-dpkg decides of it.
+	dpkgSchema = "hostfacts-dpkg.schema.json"
 
 	fakeMachineID = "0123456789abcdef0123456789abcdef"
 )
@@ -26,16 +25,17 @@ const (
 func TestRecordConformsToBothSchemas(t *testing.T) {
 	r := mustCollect(t, fakeHost(t))
 
-	for _, schema := range []string{recordSchema, dpkgSchema} {
-		if err := validate(t, schema, r); err != nil {
-			t.Errorf("%s: %#v", schema, err)
-		}
+	if err := validate(t, "record.schema.json", record.Schema, r); err != nil {
+		t.Errorf("record.schema.json: %#v", err)
+	}
+	if err := validate(t, dpkgSchema, mustReadFile(t, dpkgSchema), r); err != nil {
+		t.Errorf("%s: %#v", dpkgSchema, err)
 	}
 }
 
-// host and machine_id must be what hostfacts prints for the same host, or
-// the records would not join.
-func TestRecordCarriesTheIdentityHostfactsReads(t *testing.T) {
+// host and machine_id must be what every producer prints for the same
+// host, those facts-record reads, or the records would not join.
+func TestRecordCarriesTheIdentityFactsRecordReads(t *testing.T) {
 	r := mustCollect(t, fakeHost(t))
 
 	if r.Host != "node01" || r.MachineID != fakeMachineID {
@@ -46,53 +46,16 @@ func TestRecordCarriesTheIdentityHostfactsReads(t *testing.T) {
 	}
 }
 
-func TestEmptyHostnameStopsTheRun(t *testing.T) {
-	root := fakeHost(t)
-	writeFile(t, filepath.Join(root, "proc/sys/kernel/hostname"), "\n")
-
-	_, err := collect("v0.0.0-test", root, []byte(dpkgOutput))
-
-	if err == nil || !strings.Contains(err.Error(), "hostname is empty") {
-		t.Errorf("err = %v, want one saying the hostname is empty", err)
-	}
-}
-
-// "uninitialized" is what systemd leaves in the file until first boot ends.
-func TestMachineIDThatIsNotOneStopsTheRun(t *testing.T) {
-	root := fakeHost(t)
-	writeFile(t, filepath.Join(root, "etc/machine-id"), "uninitialized\n")
-
-	_, err := collect("v0.0.0-test", root, []byte(dpkgOutput))
-
-	if err == nil || !strings.Contains(err.Error(), "does not hold a machine ID") {
-		t.Errorf("err = %v, want one naming etc/machine-id", err)
-	}
-}
-
-// dpkgSchema carries its own copy of the record form so that a validator
-// needs no second file; the copy must not drift from recordSchema.
-func TestDpkgSchemaCarriesTheRecordSchemaUnchanged(t *testing.T) {
-	want := mustReadSchema(t, recordSchema)
-	delete(want, "$schema")
-	got := mustReadSchema(t, dpkgSchema)["$defs"].(map[string]any)["record"]
-
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("$defs/record of %s differs from %s", dpkgSchema, recordSchema)
-	}
-}
-
 // Closed objects make the schema check catch a field the code prints but
 // the schema does not define.
-func TestEveryObjectInBothSchemasIsClosed(t *testing.T) {
-	for _, file := range []string{recordSchema, dpkgSchema} {
-		for _, path := range openObjects(mustReadSchema(t, file), file+"#") {
-			t.Errorf("%s defines properties but does not set additionalProperties to false", path)
-		}
+func TestEveryObjectInDpkgSchemaIsClosed(t *testing.T) {
+	for _, path := range openObjects(mustReadSchema(t, dpkgSchema), dpkgSchema+"#") {
+		t.Errorf("%s defines properties but does not set additionalProperties to false", path)
 	}
 }
 
 func TestRecordIsPrintedOnOneLineAsWritten(t *testing.T) {
-	r := record{Kind: "dpkg", Data: map[string]string{"source": "R&D <lab>"}}
+	r := record.Record{Kind: "dpkg", Data: map[string]string{"source": "R&D <lab>"}}
 
 	var out bytes.Buffer
 	if err := printRecord(&out, r); err != nil {
@@ -103,7 +66,7 @@ func TestRecordIsPrintedOnOneLineAsWritten(t *testing.T) {
 	}
 }
 
-func mustCollect(t *testing.T, root string) record {
+func mustCollect(t *testing.T, root string) record.Record {
 	t.Helper()
 	r, err := collect("v0.0.0-test", root, []byte(dpkgOutput))
 	if err != nil {
@@ -114,11 +77,18 @@ func mustCollect(t *testing.T, root string) record {
 
 // validate returns a *jsonschema.ValidationError; format it with %#v to see
 // every failing location, not only the root.
-func validate(t *testing.T, schemaFile string, r record) error {
+func validate(t *testing.T, name string, schemaJSON []byte, r record.Record) error {
 	t.Helper()
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemaJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := jsonschema.NewCompiler()
 	c.AssertFormat()
-	schema, err := c.Compile(schemaFile)
+	if err := c.AddResource(name, doc); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := c.Compile(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,26 +105,32 @@ func validate(t *testing.T, schemaFile string, r record) error {
 
 func mustReadSchema(t *testing.T, file string) map[string]any {
 	t.Helper()
-	b, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var schema map[string]any
-	if err := json.Unmarshal(b, &schema); err != nil {
+	if err := json.Unmarshal(mustReadFile(t, file), &schema); err != nil {
 		t.Fatal(err)
 	}
 	return schema
 }
 
+func mustReadFile(t *testing.T, file string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 // openObjects returns the JSON pointers of schemas that define properties
 // without closing the object. The top level of dpkgSchema is left out: it
-// only narrows properties of the closed record it refers to.
+// only narrows properties of the record, whose form is record.Schema's
+// to say; data is what this schema closes.
 func openObjects(node any, path string) []string {
 	var open []string
 	switch n := node.(type) {
 	case map[string]any:
-		_, narrowing := n["$ref"]
-		if _, ok := n["properties"]; ok && n["additionalProperties"] != false && !narrowing {
+		top := !strings.Contains(path, "/")
+		if _, ok := n["properties"]; ok && n["additionalProperties"] != false && !top {
 			open = append(open, path)
 		}
 		for k, v := range n {
